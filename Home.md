@@ -42,7 +42,7 @@ This wiki contains some information and documentation on how to use and contribu
 > **INFO:** The Light Client SDK and dApp are **work in progress**, don't work for token transfers yet and currently can only be used on the Ethereum **Testnets**.
 
 ## Wiki Content
-- [SDK Development](#about-the-project)
+- [SDK Development](/raiden-network/light-client/wiki/SDK-Development)
 
 ## Additional info
 - [Contributing](/raiden-network/light-client/blob/master/CONTRIBUTING.md)
