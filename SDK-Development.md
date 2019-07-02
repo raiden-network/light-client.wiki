@@ -30,7 +30,9 @@ Below you can find a detailed explanation of the architecture so far, things to 
   * [Horizontal Folders structure](#horizontal-folders-structure)
 - [Typing system](#typing-system)
   * [Branded types](#branded-types)
+- [Actions](#actions)
 - [Epics](#epics)
+  * [Hints, tips & tricks and pits to keep an eye on developing epics](#hints-tips--tricks-and-pits-to-keep-an-eye-on-developing-epics)
 
 ## Architecture
 
@@ -44,7 +46,43 @@ The `Raiden` constructor instantiates and starts a central redux `store`, respon
 
 After initialization/instantiation, `Raiden` client instance perform actions exclusively by dispatching [**request**] actions to the `store`, and possibly waiting for the respective **success** or **error** to flow through the action pipeline. The actions are created using [typesafe-actions](https://github.com/piotrwitek/typesafe-actions) action-creators, with the [Flux Standard Action](https://github.com/redux-utilities/flux-standard-action) schema/pattern.
 
-All the business logic happens on the epics. Their 3rd parameter is a **dependencies** object, which acts as a dependency injector (DI), containing everything it needs to interact with the world, from configuration variables to the ethers `Provider` instance. The epics subscription is handled by the middleware, so the epics are simple factories which receives the `action$` and `state$` observables and the dependencies, and output an observable of new actions. They can listen and react to
+All the business logic happens on the epics. Their 3rd parameter is a **dependencies** object, which acts as a dependency injector (DI), containing everything it needs to interact with the world, from configuration variables to the ethers `Provider` instance. The epics subscription is handled by the middleware, so the epics are simple factories which receives the `action$` and `state$` observables and the dependencies, and output an observable of new actions. They can listen and react to any kind of event or observable.
+
+Blockchain is interacter through [ethers](https://github.com/ethers-io/ethers.js). [TypeChain](https://github.com/ethereum-ts/TypeChain) runs at build time to generate specific type declarations for the contracts. Both are usually available directly as a dependency at construction time. Matrix interaction is done through `matrix-js-sdk`, but as it needs more complex async initialization (password signing, syncing, etc), it goes as a init-time epic and is made available through a `matrix$: AsyncSubject` dependency.
+
+A visual representation of the inner architecture:
+```
+      user method calls
+         |
+      +--v-------------+
+      |                |
+      |   Raiden       |      dependencies
+      |                +------------------------+
+      +-+--------------+                        |
+        |                       redux store     |
+        |   +-------------------------------+   |
+        |   |                               |   |
+        v   |  action$       +-----------+  |   |
+        +---+----------+---->+  reducer  |  |   |
+        ^   |          |     +-----+-----+  |   |
+        |   |          |           |        |   |
+        |   +----------+-----------+--------+   |
+        |              |           |            |
+        |              |           |state$      |
+        |              |           |            |
+        |         +----v-----------v------------v--+
+        |         |                                |
+        |         |            Epics               |
+        |         |                                |
+        |         +------+--------^-------------^--+
+        |                |        |             |
+        +--------<-------+        |             |
+         output actions     +-----v------+   +--v-----------+
+                            |            |   |              |
+                            |  Ξ ethers  |   |  matrix.org  |
+                            |            |   |              |
+                            +------------+   +--------------+
+```
 
 ### [Horizontal] Folders structure
 
@@ -87,10 +125,43 @@ On TypeScript, all this normally happens only at compile-time (the brand usually
 
 For example, in our [types](https://github.com/raiden-network/light-client/tree/master/raiden/src/utils/types.ts), we declare the type `Address`, which is (actually) a `string`, which happens to be validated to also be a `HexString` of size `20 bytes`, and which also happens to be in the checksummed format, without ceasing to be a `string`!
 
-We look to make all the types we use as restrict as needed, specially considering externally-originated data, like messages, as the security of the system may depend on doing the right thing, always.
+We try to make all the types we use as strict as needed, specially considering externally-originated data, like messages, as the security of the system may depend on doing the right thing, always. With proper TypeScript usage and tools (like `io-ts` and `typesafe-actions`), we should always be able to narrow down the data type we're using in any part of the code. Avoid acting on `any`-typed data, much less declaring it as so. Literals and tagged unions help a lot to keep narrow/strict types whenever needed, with `if`, `throw`, `typeof` and even explicit typeguard functions. This way, we'll get the compiler to help development and enforce correctness.
+
+## Actions
+
+We follow the [Flux Standard Action (`FSA`)](https://github.com/redux-utilities/flux-standard-action) pattern when creating actions. They should always sit on the same module as the reducer which handles them. The usual redux approach requires creating/changing up to 4 places to create a new action: an `enum` of action types, a `interface` for the action object, a `factory function` and a `tagged union` of actions, to have proper reducer type safety.
+
+The `typesafe-actions` help a lot with that by allowing us to define a new action in a single place: defining an `action-creator` object. For FSA schema, we use [`createStandardAction`](https://github.com/piotrwitek/typesafe-actions#2-fsa-compliant-actions) helper. It'll create an object in the module's action submodule, and this action-creator both acts directly as action factory, and contain all metadata needed for the actions: `getType(action)` gives the `string literal` used as `type` tag for the action (allowing to easily narrow type on `switch (action.type)` statements), `ActionType<typeof action>` is used to get the interface/type/schema for the action, and `ActionType<typeof Actions>` also allows to use `import * as Actions` mappings to get a tagged union of all exported actions in a module.
+
+`FSA` actions may contain data in both `payload` and `meta` properties. As FSA convention dictates that on `error=true` case payload should be the `Error` which happened, the rule of thumb is to use `meta` for any data which may be needed to filter the error action going through (e.g. `{ tokenNetwork, partner }` on channel actions). It's also recommended to be consistent on `meta` on request/success/error`-related actions. All other data should go on `payload` as usual.
 
 ## Epics
 
-Epics can choose to act on any action or state change, or even dependencies, but it's important they try to follow the UNIX philosophy: do one thing, and do it well. So, as much as possible, each epic should listen a single event type, and output only the potential outcome actions of its specific task.
-Be careful to not complete the output observable if the system is still running, or its function will be lost, as subscriptions aren't restarted.
-[WIP]
+Epics can choose to act on any action or state change, or even dependencies, but it's important they try to follow the UNIX philosophy: do one thing, and do it well. So, as much as possible, each epic should listen a single event type, and output only the minimal action set as outcome of its specific task. The `action$` input observable should be declared as `Observable<RaidenAction>`, as every action goes through (although filtered as early as possible), but try to declare the output as specifically as possible, with a tagged union of any possible action output type.
+
+### Hints, tips & tricks and pits to keep an eye on developing epics:
+
+- Be careful to not complete the output observable if the system is still running, or its function will be lost, as subscriptions aren't restarted.
+- Any unhandled exception will cause a `raidenShutdown` action with the exception to go through as last action, all epics being unsubscribed, action$ and state$ completing and the whole system to shutdown. Handle any expected exception and output a respective `fail` action if relevant, or logging it and swallowing it with `EMPTY` or `ignoreElements`. Unhandled exceptions shouldn't happen in normal operation.
+- If an epic acts directly (like a map) on `action$`, take care to filter early on the specific action you listen to and output a different action, or else your action output will feedback on your epic and cause an infinite loop. Same if you depend on a `state$` change and your output action causes the same state change that just went through.
+- A common epic pattern: `=> action$.pipe(filter(isActionOf(action)), withLatestFrom(state$), map((action, state) => ...))`
+- Never subscribe inside an epic if not strictly necessary; maps and pipes help into getting a proper _action pipeline_ where a single subscription is used for all epics, making the system more deterministic, declarative and performant.
+- Careful if you use `withLatestFrom` with `action$` or `state$` inside a `mergeMap`, `concatMap`, `exhaustMap`, etc, as the inner (returned) observable is created only when the outer value flows through and the callback of these operators is called. `withLatestFrom` only starts "seeing" values of the input$ after it's created **and** subscribed, and will discard any source value whiel the input$ didn't fire at least once, meaning it can be a silent source of bugs when used inside these mapping operators. e.g. of problematic logic:
+```
+action.pipe(
+  filter(...),
+  mergeMap(action =>
+    from(...).pipe(
+      withLatestFrom(state$),
+      map((_, state) => ...), // will swallow input while state$ doesn't see a new state after mergeMap call
+    ),
+  ),
+);
+```
+- In the case above, one can use `multicast` + `ReplaySubject(1)` to create an outer subject which sees and cache latest state, and use safely as much *Map levels down as needed. Another approach (in some cases) is to return the inner observable from the mergeMap as soon as possible to the outer pipeline, and then on the **outer** pipeline use withLatestMap and any subsequent mappings.
+- In the spirit of tips above, you should ALWAYS know when your (specially inner) observables are **created**, **subscribed** and **unsubscribed**.
+  * On the outer/top level observable (the one returned by the epic), the creation and subscription is performed at the moment the SDK is instantiated, and unsubscription happens if the observable completes, errors or at SDK stop/shutdown.
+  * `mergeMap` creates the inner observable when the a value goes through, and subscribes to it immediatelly. completing the inner observable won't complete the outer, but unhandled errors do error the outer observable.
+  * `concatMap` creates the inner observable also at the exact moment a value goes through, but its subscription is only made when the previous observable completes. Keep an eye if the values you depended on at creation time are still valid/up-to-date at subscription time. Use multicasts if needed.
+  * `exhaustMap` is like `concatMap`, but instead of queueing every output observable serially, it **ignores** the value if the previous subscription is still on, and outputs the next inner observable only on next value going through after previous observable completed.
+- Obvious but it's worth to mention: if you handle external/unsafe data, use proper data validation through `io-ts`. Distrust everyone!
