@@ -30,6 +30,7 @@ Below you can find a detailed explanation of the architecture so far, things to 
   * [Horizontal Folders structure](#horizontal-folders-structure)
 - [Typing system](#typing-system)
   * [Branded types](#branded-types)
+  * [A note about `io-ts` and type complexity](#a-note-about-io-ts-and-type-complexity)
 - [Public API](#public-api)
 - [Actions](#actions)
 - [Reducers](#reducers)
@@ -96,6 +97,7 @@ We try to keep the project structure organized in a domain-driven logic. It mean
 * [`channels`](https://github.com/raiden-network/light-client/tree/master/raiden/src/channels): blockchain and channel manager contracts logic. Mostly code to listen for events and perform blockchain actions as opening a channel, detecting a deposit or informing a closed channel became settleable.
 * [`transport`](https://github.com/raiden-network/light-client/tree/master/raiden/src/transport): Off-chain transport/communication, mainly matrix code, from initialization and login logic, room creation, invite and maintainance tasks and actually sneding and receiving text messages to other Raiden nodes.
 * [`messages`](https://github.com/raiden-network/light-client/tree/master/raiden/src/messages): Messages data models and validation, serialization/deserialization utils.
+* [`transfers`](https://github.com/raiden-network/light-client/tree/master/raiden/src/transfers): Transfers logic, lifecycle and validation.
 * [`./` (src)](https://github.com/raiden-network/light-client/tree/master/raiden/src): `Raiden` client and public API, root epic, reducer, action, specific types, constants, etc... anything which should be _global_.
 
 Notice the different domains may contain logic which interacts with other domains, or even has subjectively the same amount of logic interacting with two different modules: e.g. [`matrixMonitorChannelPresenceEpic`](https://github.com/raiden-network/light-client/blob/e3ffb1b24e25ffca1c072a9335b00d47bc148d81/raiden/src/transport/epics.ts#L871) simply outputs an action to tell matrix to monitor the presence for any valid Matrix user for the address of the partner of any detected channel. It could equally be implemented in either `channels` or `transport` modules. In any case, it's developer's responsibility to decide to which module/domain any function, data or type belongs or has more affinity, has most code depending upon or depended of, and put it where it feels more right. These are just suggestions on how to keep a well organized codebase.
@@ -128,6 +130,20 @@ On TypeScript, all this normally happens only at compile-time (the brand usually
 For example, in our [types](https://github.com/raiden-network/light-client/tree/master/raiden/src/utils/types.ts), we declare the type `Address`, which is (actually) a `string`, which happens to be validated to also be a `HexString` of size `20 bytes`, and which also happens to be in the checksummed format, without ceasing to be a `string`!
 
 We try to make all the types we use as strict as needed, specially considering externally-originated data, like messages, as the security of the system may depend on doing the right thing, always. With proper TypeScript usage and tools (like `io-ts` and `typesafe-actions`), we should always be able to narrow down the data type we're using in any part of the code. Avoid acting on `any`-typed data, much less declaring it as so. Literals and tagged unions help a lot to keep narrow/strict types whenever needed, with `if`, `throw`, `typeof` and even explicit typeguard functions. This way, we'll get the compiler to help development and enforce correctness.
+
+### A note about `io-ts` and type complexity
+
+While developing our more complex types, we noticed a significant slowdown on TypeScript transpilation time (taking up to 5min), which also heavily affected `tsserver` for Intellisense, auto-completion, type validation, and also expressed itself as `.d.ts` declaration files of tens of MBs in size.
+
+Further investigation have shown that this was caused by TypeScript somehow always inlining every reference to ALL type declarations exported as `type`, which was exponential on complex types as `RaidenState`, messages and actions, and peaked on the `epics`, which depends on all of this.
+
+The fix was to use empty `interface`s inheriting from the local type wherever possible, which causes TypeScript to use the `import`ed declaration instead of inlining and duplicating the whole type tree on every reference.
+
+```typescript
+export type RaidenState = t.TypeOf<typeof RaidenState>; // slow
+export interface RaidenState extends t.TypeOf<typeof RaidenState> {}; // fast
+```
+This works on all types which members are known at compile time, and should be preferred wherever possible.
 
 ## Public API
 
