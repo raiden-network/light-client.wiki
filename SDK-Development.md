@@ -39,6 +39,9 @@ Below you can find a detailed explanation of the architecture so far, things to 
 - [Testing](#testing)
   * [Unit tests](#unit-tests)
   * [e2e tests](#e2e-tests)
+- [Debugging](#debugging)
+  * [Browser/live session](#browserlive-session)
+  * [With tests](#with-tests)
 
 ## Architecture
 
@@ -230,3 +233,23 @@ To try to provide e2e tests as complete as possible, we move the mocks to the ed
 - We don't have the e2e tests which depends on the Raiden full nodes (mainly testing the [Raiden.transfer](https://github.com/raiden-network/light-client/blob/84afc0939d267e99636147e8241d7bda4f55cbb1/raiden/src/raiden.ts#L660) action), but it'll probably involve adding some checks and expected replies to the above Matrix HTTP mocks
 
 We expect to put more effort on integration and compliance tests in the future, potentially language agnostic ones which could be shared between clients, and expanded as the SDK feature set grows to support other roles beyond payment sender.
+
+## Debugging
+
+The SDK being a TypeScript/JavaScript library, debugging it can use a lot of the standard webapp/browser/node tools and interfaces.
+
+### Browser/live session:
+
+1. Build the SDK: on `raiden` folder, run `npm run build`
+2. Run the dApp on development mode: on the `raiden-dapp` folder, run `npm run serve`
+3. On a browser, go to the local dApp instance, usually http://localhost:8080
+4. Open Dev Tools (usually, shortcut `Ctrl+Shift+I`). You can already see the `redux-logger` output in `Console` tab, which can be very useful to see the live actions going through the Redux state machine, as you navigate through the dApp.
+5. Install Vue DevTools for [Firefox](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/) or [Chrome](https://chrome.google.com/webstore/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd): now, you can go to the `Vue` tab, click on the `app` component (which will be bound to the console's `vm0` var), and access the SDK instance from with `raiden = $vm0.$raiden.raiden`. Now, the variable `raiden` is the SDK instance, and one can use it to access and call properties and methods from the API. `await` or `.then()` can be useful when dealing with the `async` methods.
+6. State can be inspected and even edited as a JSON (while the SDK is **not** running) from the app's `localStorage`, in the `Storage` or `Application` tabs.
+7. While most epics variables and dependencies aren't persisted in the Raiden instance, but only used contextually in its epic, one can log them in any step and access it by right-clicking in the logged out object. If the need arises, the [RaidenEpicDeps](https://github.com/raiden-network/light-client/blob/84afc0939d267e99636147e8241d7bda4f55cbb1/raiden/src/types.ts#L32) object can be saved in a `Raiden` property in the constructor and acessed from the console as well, giving full access to the instance details and variables.
+8. Looking at the in-browser sourcecode can be tricky, as even with proper maps, it'll be the `webpack`ed version of the `tsc`ed sourcecode. Comparing the sources in `webpack-internal` to the actual `.ts` sourcecode can give good hints on what's failing.
+
+### With tests
+
+Debugging unit tests is way easier and usually more efficient, as one can properly pick source code lines, pause and jump on exact conditions, and inspect execution directly with tools like chrome-inspector.
+Refer to [jest docs](https://jestjs.io/docs/en/troubleshooting) to debug on testing.
