@@ -36,6 +36,9 @@ Below you can find a detailed explanation of the architecture so far, things to 
 - [Reducers](#reducers)
 - [Epics](#epics)
   * [Hints, tips & tricks and pits to keep an eye on developing epics](#hints-tips--tricks-and-pits-to-keep-an-eye-on-developing-epics)
+- [Testing](#testing)
+  * [Unit tests](#unit-tests)
+  * [e2e tests](#e2e-tests)
 
 ## Architecture
 
@@ -202,3 +205,28 @@ action.pipe(
   * `concatMap` creates the inner observable also at the exact moment a value goes through, but its subscription is only made when the previous observable completes. Keep an eye if the values you depended on at creation time are still valid/up-to-date at subscription time. Use multicasts if needed.
   * `exhaustMap` is like `concatMap`, but instead of queueing every output observable serially, it **ignores** the value if the previous subscription is still on, and outputs the next inner observable only on next value going through after previous observable completed.
 - Obvious but it's worth to mention: if you handle external/unsafe data, use proper data validation through `io-ts`. Distrust everyone!
+
+## Testing
+
+The SDK tests are located at the [raiden/tests](https://github.com/raiden-network/light-client/tree/master/raiden/tests) subfolder. The testing framework used is [jest](http://jestjs.io), and the complete suite can be run with `npm test` command in the SDK root folder. This will run both [unit](https://github.com/raiden-network/light-client/tree/master/raiden/tests/unit) and [e2e](https://github.com/raiden-network/light-client/tree/master/raiden/tests/e2e) tests (files ending with `.spec.ts`), and collect coverage in the `raiden/.coverage` folder. Keeping an eye on `raiden/.coverage/lcov-report/index.html` during test writting can be a good guide to writing them, although just covering the lines aren't enough, and some thought must be put into imagining possible scenarios, invariants, critical and edge states, and testing them throughout the respective tests.
+
+### Unit tests
+
+The unit tests try to cover as much as possible the individual functions, by testing behavior through expected and unexpected inputs, and their respective outputs. For that, we use extensively [jest mocks](https://jestjs.io/docs/en/mock-functions) to contextually replace external and internal dependencies of each tested function, and force the external logic to behave on the different (possible, conceivable) ways and ensure the our tested logic handles all of them. Most of the unit mocks are in [raiden/tests/unit/mocks.ts](https://github.com/raiden-network/light-client/blob/master/raiden/tests/unit/mocks.ts), but some others are needed to be put in the beginning of the respective test files, for the mocking to take place before importing code using the mocked logic.
+
+We try to split unit tests by kind of tested function. Most of the tested functions are pure (like `utils`, or `reducers`) or have very explicit dependencies (`epics`). To add a new test, simply add the `describe` and `test` calls to the respective function type.
+
+The hardest to unit test are the epics. As they conceive most of the Raiden logic, are async and may depend on multiple parts working together (e.g. an output action changing input state), up to now we don't have a standardized way of writting their tests, although as we look to writting them in the most isolated way possible and each having a single codepath (rxjs operators pipeline) helps into wrapping and setting up all required testing context to get maximum coverage and ensuring the different scenarios are properly handled. `Observable.toPromise()` and [rxjs-marbles](https://cartant.github.io/rxjs-marbles/) can help into inspecting the outputs.
+
+### e2e tests
+
+e2e tests try to test the SDK as well as the dependency stack from the [public API](https://github.com/raiden-network/light-client/blob/master/raiden/src/raiden.ts) perspective, by performing proper actions as a user would do. Adding tests here basically involve adding them to [raiden.spec.ts](https://github.com/raiden-network/light-client/blob/master/raiden/tests/e2e/raiden.spec.ts), with required Matrix endpoints and state.
+
+We don't have proper integration tests (yet) because Raiden Light Client depends heavily on some external systems to work, namely the [Raiden Network](https://raiden.network) through its network of full [Python clients](https://github.com/raiden-network/raiden), [Matrix servers](https://github.com/raiden-network/raiden-transport), Ethereum node and so on. This would be a rather heavy stack to provide whole, requiring different environments, languages, dependencies to run and set everything in the proper state on each test.
+
+To try to provide e2e tests as complete as possible, we move the mocks to the edges, and there answer as we expect these systems to:
+- Ethereum node is handled by [ganache-cli](https://github.com/raiden-network/light-client/blob/84afc0939d267e99636147e8241d7bda4f55cbb1/raiden/tests/e2e/provider.ts#L20), which is a complete EVM emulation layer.
+- Matrix is handled by [replacing only the HTTP requests](https://github.com/raiden-network/light-client/blob/84afc0939d267e99636147e8241d7bda4f55cbb1/raiden/tests/e2e/mocks.ts#L23) as per [matrix.org client-server spec](https://matrix.org/docs/spec/client_server/latest). Of course this isn't perfect, but have provided good enough results so far.
+- We don't have the e2e tests which depends on the Raiden full nodes (mainly testing the [Raiden.transfer](https://github.com/raiden-network/light-client/blob/84afc0939d267e99636147e8241d7bda4f55cbb1/raiden/src/raiden.ts#L660) action), but it'll probably involve adding some checks and expected replies to the above Matrix HTTP mocks
+
+We expect to put more effort on integration and compliance tests in the future, potentially language agnostic ones which could be shared between clients, and expanded as the SDK feature set grows to support other roles beyond payment sender.
