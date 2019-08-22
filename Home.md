@@ -43,6 +43,7 @@ This wiki contains some information and documentation on how to use and contribu
 
 ## Wiki Content
 - [SDK Development](/raiden-network/light-client/wiki/SDK-Development)
+- [Using the SDK in a private chain or a development environment](https://github.com/raiden-network/light-client/wiki/Using-the-SDK-in-a-private-chain-or-a-development-environment)
 
 ## Additional info
 - [Contributing](/raiden-network/light-client/blob/master/CONTRIBUTING.md)
