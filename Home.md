@@ -16,11 +16,6 @@
 </h4>
 
 <p align="center">
-  <a href="/raiden-network/light-client#getting-started">Getting Started</a> ∙
-  <a href='/raiden-network/light-client#contact'>Contact</a>
-</p>
-
-<p align="center">
   <a href="https://circleci.com/gh/raiden-network/light-client">
    <img src="https://circleci.com/gh/raiden-network/light-client.svg?style=svg&circle-token=2586ec4e7d610d2a114e4a833fa44ef6c00d9e97" alt="CircleCI Badge">
   </a>
