@@ -1,21 +1,29 @@
 # Using the Light Client in different network setups
 
+## Table of Contents
+- [Light Client SDK and Red Eyes](#light-client-sdk-and-red-eyes)
+- [The Red Eyes Development Environment](#the-red-eyes-development-environment)
+- [Setting up the Red Eyes Development Environment](#setting-up-the-red-eyes-development-environment)
+  * [Locating the Development Contracts](#locating-the-development-contracts)
+  * [Starting the SDK](#starting-the-sdk)
+- [Using the SDK on a Private Chain](#using-the-SDK-on-a-private-chain)
+
+## Light Client SDK and Red Eyes
+
 The Raiden Light Client SDK supports the [Red Eyes] release of Raiden.
 
 In order to be able to accept payments from the Light Client SDK a user needs to run a Red Eyes compatible release on one of the supported testnets, using the production environment. 
 
 You can read more about the limitations of the Red Eyes release in the [release announcement](https://medium.com/raiden-network/red-eyes-mainnet-release-announcement-d48235bbef3c).
 
+## The Red Eyes Development Environment
 To avoid the Red Eyes limitations you could use the Red Eyes development environment. Unfortunately the development environment is not supported out of the box and thus some manual setup is required.
-
-In order to use the development environment you need to find the `deployment_[...].json` that contains the smart contract deployment information and use it during the SDK intialization.
-
 
 > Note! Raiden has included some breaking protocol changes in the latest versions making interoperability between Red Eyes and the latest releases impossible.
 
-## Development Environment
+## Setting up the Red Eyes Development Environment
 
-### Locating the development contracts
+### Locating the Development Contracts
 
 The Red Eyes development environment uses `v0.3._` of the Raiden smartcontracts, also known as `pre limits`.
 
@@ -58,7 +66,7 @@ async function initialization() {
 
 After completing this step you should be able to use the SDK to manage channels and send payments in the development environment, using the token of your choice.
 
-## Private chain
+## Using the SDK on a Private Chain
 
 It is possible to use the SDK on a private network setup. 
 
