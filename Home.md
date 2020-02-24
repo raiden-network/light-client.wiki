@@ -1,1 +1,1 @@
-.
+Go to [https://lightclient.raiden.network/docs/](https://lightclient.raiden.network/docs/) for the documentation.
